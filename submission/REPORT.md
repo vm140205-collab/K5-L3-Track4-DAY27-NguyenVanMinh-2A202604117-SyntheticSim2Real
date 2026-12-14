@@ -20,7 +20,7 @@
 
 - Recall `v1` khi chia đúng theo cảnh (`honest_split`): ban ngày `day_clear` = 95,00%, đêm mưa `night_rain` = 55,00%, `macro_recall` = 86,67%.
 - Recall `v1` khi chia sai theo khung (`leaky_split`): đêm mưa `night_rain` = 90,91%, độ thổi phồng `optimism_gap` = +35,91 điểm phần trăm.
-- Giải thích ngắn gọn vì sao điểm tổng (`overall`) và bản chia sai theo khung che khuất sự cố đêm mưa (đối chiếu `results/fig_cp1_slices.png`): _(điền)_
+- Recall tổng thể gộp các ca dương tính từ mọi lát cắt, nên nhóm có nhiều ca dương tính như `day_clear` chi phối kết quả. Trên tập chia theo cảnh, Recall tổng vẫn đạt 87,91% dù `night_rain` chỉ đạt 55,00%. Chia theo khung còn đưa các khung cùng cảnh vào cả train và validation: chúng chia sẻ nền `scene_bg` với một ít nhiễu (`data/generate.py`), nên mô hình có thể dựa vào ngữ cảnh đã gặp thay vì tổng quát sang cảnh mưa mới. Cả 432 khung validation của bản chia theo khung thuộc cảnh trùng với train, và Recall đêm mưa tăng ảo lên 90,91% (`results/fig_cp1_slices.png`).
 
 ## 3. Phễu làm sạch dữ liệu AI sinh và cỡ mẫu hiệu dụng (CP2–CP3)
 
@@ -50,10 +50,29 @@
   - `v1` (`α = 0`): Recall đêm mưa = 55,00%, F1 ban ngày = 96,61%.
   - Trộn bừa chưa lọc (`α = 0,30`): Recall đêm mưa = 45,00%, F1 ban ngày = 71,71%.
   - `det-v2` đã lọc + Targeted DR tại `α*`, trước hiệu chuẩn ngưỡng: Recall đêm mưa = 95,00%, F1 ban ngày = 93,11%. Sau hiệu chuẩn ngưỡng (`candidate_v2.json`): Recall đêm mưa = 91,67%, F1 ban ngày = 92,44%.
-- Vì sao đường chấm trên tập kiểm tra có lẫn ảnh sinh (`corrupted_synth_test_recall` trong `fig_cp5_mixing.png`) lại dẫn tới quyết định sai nếu dùng làm thước đo phát hành? _(điền)_
-- Bốn lỗi cài sẵn `B1`, `B2`, `B3`, `B4` đã tìm thấy ở đâu và gây hậu quả gì nếu không sửa? _(điền)_
+- Đường `corrupted_synth_test_recall` không phải thước đo phát hành: 240/300 mẫu của tập kiểm tra này lấy từ chính nguồn tổng hợp đưa vào huấn luyện khi `α > 0`. Nó vừa ưu tiên phân phối dữ liệu sinh vừa tái sử dụng mẫu huấn luyện. Chẳng hạn, đường này đạt 98,75% tại `α = 0,65`, nhưng tỷ lệ đó bị loại vì F1 ban ngày trên tập thật chỉ còn 88,22%, dưới mức tối thiểu 92,61%. Quyết định phải dựa trên tập thật chia theo cảnh.
+- **B1 — `optimism_gap` (`starter/audit.py`):** phép trừ cũ đổi dấu của chênh lệch, khiến Recall tăng ảo được báo thành chênh lệch âm.
+- **B2 — `box_area` (`starter/label_trust.py`):** nhân hai cạnh âm có thể cho diện tích dương dù hộp không hợp lệ; IoU và quyết định lọc nhãn vì thế có thể sai.
+- **B3 — `channel_mean_std` (`starter/sim_adapt.py`):** gộp mọi kênh thành một trung bình và độ lệch chuẩn khiến bước thích nghi miền không hiệu chỉnh đúng dịch tâm và thang đo riêng từng kênh.
+- **B4 — `expected_calibration_error` (`starter/mixing.py`):** cho các bin không rỗng trọng số như nhau làm bin ít mẫu ảnh hưởng quá mức; test cho ECE sai 0,55 thay vì 0,23. Điều này làm sai chỉ số báo cáo, không trực tiếp đổi ngưỡng trong pipeline này vì ngưỡng được quét theo F1 đêm mưa và FPR ban ngày.
 
 ## 6. Đối chiếu dự đoán và đề xuất cho Buổi 13
 
-- Đối chiếu 5 dự đoán ở mục 1 với kết quả sau khi chạy `python run.py all` (dự đoán nào đúng, nào lệch, và vì sao, dựa trên số đo từ dữ liệu `MSHV` của bạn): _(điền)_
-- Đề xuất bước kiểm định tiếp theo ở Buổi 13 (Day 28) trước khi phát hành `det-v2`: _(điền)_
+### Đối chiếu 5 dự đoán
+
+| # | Kết quả đo | Đối chiếu |
+|---|---|---|
+| 1 | Recall đêm mưa 55,00% khi chia theo cảnh, 90,91% khi chia theo khung. | Khớp: mức tăng 35,91 điểm phần trăm đi kèm rò rỉ cảnh, không chứng minh khả năng tổng quát sang cảnh mới. |
+| 2 | Trộn chưa lọc: Recall đêm mưa 55,00% → 45,00%; Recall ban ngày 95,00% → 71,11%. | Khớp về chiều giảm ban ngày, lệch ở nhóm đêm mưa. Đối chứng trộn cả dữ liệu sinh chưa lọc nhãn lẫn sim chưa thích nghi miền, nên không tách được tác động của từng nguồn. |
+| 3 | ESS khi oversample ×15: 215,27 trên 852 lượt danh nghĩa của cả tập huấn luyện. | Khớp: lặp dữ liệu thay đổi trọng số nhưng không tạo thêm khung độc lập. |
+| 4 | Recall đêm mưa: chỉ dùng dữ liệu thật 55,00%, Wide DR 78,33%, Targeted DR 96,67%. | Targeted DR tốt hơn như dự đoán, nhưng Wide DR cũng cải thiện rõ, trái với dự đoán rằng nó gần như không giúp. |
+| 5 | Với `α = 0,85`, Recall và F1 ban ngày còn 84,44% và 82,61%, so với 95,00% và 96,61% ở baseline. | Cả hai chỉ số đều cảnh báo suy giảm nhóm ban ngày; `α = 0,85` bị loại. |
+
+Tôi đã đánh giá quá cao lợi ích của việc tăng lượng dữ liệu đêm mưa. Nguồn tổng hợp có thể đưa thêm nhiễu nhãn và bản gần trùng, còn sim thô bị lệch miền. Đối chứng chưa tách riêng các nguyên nhân đó, nhưng đủ để bác bỏ giả định rằng cứ trộn thêm là Recall đêm mưa sẽ tăng.
+
+### Kiểm định trước khi phát hành `det-v2` ở Day 28
+
+1. Giữ riêng tập log thật theo `scene_id`, chưa dùng để chọn `α` hoặc ngưỡng. Kiểm tra cảnh trùng và mẫu tổng hợp gần trùng trước khi chấm; báo khoảng tin cậy bằng bootstrap theo cảnh (ít nhất 1.000 lần lặp).
+2. Áp dụng cổng phát hành riêng cho Recall đêm mưa và F1/Recall ban ngày, đồng thời báo precision và FPR ban ngày. Phải kiểm lại cổng ở ngưỡng thực tế: trên validation hiện tại, tại ngưỡng 0,65, F1 và Recall ban ngày đã giảm lần lượt 4,17 và 6,67 điểm phần trăm so với baseline. Không nên coi ứng viên đã qua cổng 4 điểm phần trăm chỉ vì tỷ lệ `α*` đạt ở bước quét trước hiệu chuẩn.
+3. Kiểm tra độ ổn định của ngưỡng qua ít nhất 5 cách chia theo cảnh trong dữ liệu phát triển; chốt ngưỡng trước khi chấm trên tập giữ riêng. Đo ECE trên dữ liệu thật và thêm cảnh mưa ban ngày hoặc mức che khuất mới để kiểm tra ngoài phân phối.
+4. Phát lại log và chạy kiểm định vòng kín trước khi triển khai. Sau đó chạy song song `det-v2` và `v1` ở chế độ chỉ ghi log, không điều khiển robot; so sánh lỗi theo điều kiện thời tiết trước khi bật `det-v2`.
