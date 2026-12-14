@@ -1,0 +1,91 @@
+{
+  "honest_split_metrics": {
+    "overall": {
+      "precision": 0.914966,
+      "recall": 0.879085,
+      "f1": 0.896667,
+      "count": 612
+    },
+    "per_slice": {
+      "day_clear": {
+        "precision": 0.982759,
+        "recall": 0.95,
+        "f1": 0.966102,
+        "count": 360
+      },
+      "day_occluded": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "count": 72
+      },
+      "night_clear": {
+        "precision": 0.966667,
+        "recall": 0.966667,
+        "f1": 0.966667,
+        "count": 60
+      },
+      "night_rain": {
+        "precision": 0.611111,
+        "recall": 0.55,
+        "f1": 0.578947,
+        "count": 120
+      }
+    },
+    "macro_recall": 0.866667
+  },
+  "leaky_split_metrics": {
+    "overall": {
+      "precision": 0.963134,
+      "recall": 0.967593,
+      "f1": 0.965358,
+      "count": 432
+    },
+    "per_slice": {
+      "day_clear": {
+        "precision": 0.972222,
+        "recall": 0.972222,
+        "f1": 0.972222,
+        "count": 288
+      },
+      "day_occluded": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "count": 56
+      },
+      "night_clear": {
+        "precision": 0.954545,
+        "recall": 0.954545,
+        "f1": 0.954545,
+        "count": 44
+      },
+      "night_rain": {
+        "precision": 0.869565,
+        "recall": 0.909091,
+        "f1": 0.888889,
+        "count": 44
+      }
+    },
+    "macro_recall": 0.958965
+  },
+  "night_rain_optimism_gap": 0.359091,
+  "honest_leakage_check": {
+    "shared_scene_count": 0,
+    "leaked_val_frames": 0,
+    "leaked_val_ratio": 0.0,
+    "has_leakage": false
+  },
+  "leaky_leakage_check": {
+    "shared_scene_count": 216,
+    "leaked_val_frames": 432,
+    "leaked_val_ratio": 1.0,
+    "has_leakage": true
+  },
+  "group_scene_split_check": {
+    "shared_scene_count": 0,
+    "leaked_val_frames": 0,
+    "leaked_val_ratio": 0.0,
+    "has_leakage": false
+  }
+}

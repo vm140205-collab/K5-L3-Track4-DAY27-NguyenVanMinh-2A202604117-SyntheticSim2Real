@@ -1,0 +1,38 @@
+{
+  "sim_sanitization": {
+    "total": 420,
+    "dropped_nonfinite": 9,
+    "dropped_outlier": 4,
+    "kept": 407
+  },
+  "gap_stats_summary": {
+    "dropout_p": 0.242188,
+    "mean_l2_gap": 9.457637
+  },
+  "ablation": {
+    "real_only": {
+      "night_rain_recall": 0.55,
+      "day_clear_recall": 0.95,
+      "day_clear_f1": 0.966102,
+      "macro_recall": 0.866667
+    },
+    "raw_sim": {
+      "night_rain_recall": 0.45,
+      "day_clear_recall": 0.522222,
+      "day_clear_f1": 0.571429,
+      "macro_recall": 0.727778
+    },
+    "wide_dr": {
+      "night_rain_recall": 0.783333,
+      "day_clear_recall": 0.938889,
+      "day_clear_f1": 0.946779,
+      "macro_recall": 0.930556
+    },
+    "targeted_dr": {
+      "night_rain_recall": 0.966667,
+      "day_clear_recall": 0.922222,
+      "day_clear_f1": 0.919668,
+      "macro_recall": 0.963889
+    }
+  }
+}
