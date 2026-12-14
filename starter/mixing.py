@@ -18,13 +18,16 @@ def expected_calibration_error(y_true: np.ndarray, y_prob: np.ndarray, n_bins: i
     if n == 0:
         return 0.0
     edges = np.linspace(0.0, 1.0, n_bins + 1)
-    errs = []
+    ece = 0.0
     for i in range(n_bins):
         lo, hi = edges[i], edges[i + 1]
-        m = (p >= lo) & (p <= hi if i == n_bins - 1 else p < hi)
-        if int(np.sum(m)) > 0:
-            errs.append(abs(float(np.mean(y[m])) - float(np.mean(p[m]))))
-    return float(np.mean(errs)) if errs else 0.0
+        m = (p >= lo) & (p < hi if i < n_bins - 1 else p <= hi)
+        n_b = int(np.sum(m))
+        if n_b > 0:
+            acc = float(np.mean(y[m]))
+            conf = float(np.mean(p[m]))
+            ece += (n_b / n) * abs(acc - conf)
+    return float(ece)
 
 
 def make_same_budget_mix(
@@ -44,7 +47,21 @@ def make_same_budget_mix(
           ghép nối `[real_X, synth_X]` và `[real_y, synth_y]` với trọng số sao cho tổng trọng số thật bằng
           `(1 - alpha) * B` và tổng trọng số tổng hợp bằng `alpha * B` (phân đều trong mỗi nguồn).
     """
-    raise NotImplementedError("TODO CP5: make_same_budget_mix")
+    if not (0.0 <= alpha <= 0.95):
+        raise ValueError(f"alpha phải nằm trong [0.0, 0.95], nhận {alpha}")
+
+    B = float(len(real_y))
+    if alpha <= 0.0 or len(synth_y) == 0:
+        return real_X.copy(), real_y.copy(), np.ones(len(real_y), dtype=float)
+
+    n_real, n_syn = len(real_y), len(synth_y)
+    w_real = np.full(n_real, (1.0 - alpha) * B / n_real, dtype=float)
+    w_syn = np.full(n_syn, alpha * B / n_syn, dtype=float)
+
+    Xm = np.vstack([np.asarray(real_X), np.asarray(synth_X)])
+    ym = np.concatenate([np.asarray(real_y), np.asarray(synth_y)])
+    wm = np.concatenate([w_real, w_syn])
+    return Xm, ym, wm
 
 
 def select_mix_ratio(sweep_rows: list[dict], max_day_drop: float = 0.02) -> dict:
@@ -66,7 +83,34 @@ def select_mix_ratio(sweep_rows: list[dict], max_day_drop: float = 0.02) -> dict
         `selected_night_rain_recall`, `selected_day_clear_f1`, `selected_day_clear_recall`,
         `eligible_alphas`, `rejected_alphas`.
     """
-    raise NotImplementedError("TODO CP5: select_mix_ratio")
+    rows = sorted(sweep_rows, key=lambda r: float(r["alpha"]))
+    base = rows[0]
+
+    base_guard = float(base.get("day_clear_f1", base["day_clear_recall"]))
+    min_allowed = base_guard - max_day_drop
+
+    eligible, rejected = [], []
+    for r in rows:
+        guard = float(r.get("day_clear_f1", r["day_clear_recall"]))
+        ok_guard = guard + 1e-12 >= min_allowed
+        ok_recall = (float(r["day_clear_recall"]) + 1e-12
+                     >= float(base["day_clear_recall"]) - max_day_drop)
+        (eligible if ok_guard and ok_recall else rejected).append(r)
+
+    best_nr = max(float(r["night_rain_recall"]) for r in eligible)
+    tied = [r for r in eligible if abs(float(r["night_rain_recall"]) - best_nr) <= 1e-9]
+    chosen = min(tied, key=lambda r: float(r["alpha"]))
+
+    return {
+        "selected_alpha": float(chosen["alpha"]),
+        "baseline_day_clear_f1": base_guard,
+        "min_allowed_day_clear_f1": float(min_allowed),
+        "selected_night_rain_recall": float(chosen["night_rain_recall"]),
+        "selected_day_clear_f1": float(chosen.get("day_clear_f1", chosen["day_clear_recall"])),
+        "selected_day_clear_recall": float(chosen["day_clear_recall"]),
+        "eligible_alphas": [float(r["alpha"]) for r in eligible],
+        "rejected_alphas": [float(r["alpha"]) for r in rejected],
+    }
 
 
 def calibrate_decision_threshold(
@@ -84,7 +128,58 @@ def calibrate_decision_threshold(
 
     Trả về dict: `{"threshold": float, "night_rain_f1": float, "night_rain_recall": float, "day_clear_fpr": float}`.
     """
-    raise NotImplementedError("TODO CP5: calibrate_decision_threshold")
+    y = np.asarray(y_true).ravel().astype(int)
+    p = np.asarray(y_prob, dtype=float).ravel()
+    sl = np.asarray(slice_ids).ravel().astype(int)
+
+    day = sl == 0
+    night = sl == 3
+
+    y_day, p_day = y[day], p[day]
+    y_night, p_night = y[night], p[night]
+
+    grid = np.round(np.arange(0.15, 0.85 + 1e-9, 0.05), 10)  # 15 mốc [0.15, 0.85]
+
+    def fpr_at(t: float) -> float:
+        pred = (p_day >= t).astype(int)
+        fp = int(np.sum((y_day == 0) & (pred == 1)))
+        tn = int(np.sum((y_day == 0) & (pred == 0)))
+        denom = fp + tn
+        return fp / denom if denom > 0 else 0.0
+
+    def night_stats(t: float) -> tuple[float, float]:
+        pred = (p_night >= t).astype(int)
+        tp = int(np.sum((y_night == 1) & (pred == 1)))
+        fp = int(np.sum((y_night == 0) & (pred == 1)))
+        fn = int(np.sum((y_night == 1) & (pred == 0)))
+        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+        return f1, recall
+
+    candidates = []
+    for t in grid:
+        fpr = fpr_at(t)
+        f1, rec = night_stats(t)
+        candidates.append({"t": float(t), "f1": f1, "rec": rec, "fpr": fpr})
+
+    feasible = [c for c in candidates if c["fpr"] <= max_day_fpr]
+    if feasible:
+        pool = feasible
+    else:
+        best_fpr = min(c["fpr"] for c in candidates)
+        pool = [c for c in candidates if abs(c["fpr"] - best_fpr) <= 1e-12]
+
+    best_f1 = max(c["f1"] for c in pool)
+    tied = [c for c in pool if abs(c["f1"] - best_f1) <= 1e-9]
+    chosen = min(tied, key=lambda c: abs(c["t"] - 0.50))
+
+    return {
+        "threshold": chosen["t"],
+        "night_rain_f1": chosen["f1"],
+        "night_rain_recall": chosen["rec"],
+        "day_clear_fpr": chosen["fpr"],
+    }
 
 
 def build_v2_recipe(
